@@ -8,7 +8,13 @@ Placa de 2 capas, 48 x 92 mm, todo THT (facil de soldar a mano):
   J1   tira hembra 1x8 para la pantalla ST7735 de 1.8" (queda sobre el Nano)
   SW1-3 pulsadores 6x6 mm (SCROLL, SELECT, BACK)
   BZ1  zumbador pasivo de 12 mm (paso 7.6 mm)
-Todas las senales van por la cara superior; GND es un plano en ambas caras.
+Bateria (opcional; sin estas piezas funciona igual por USB):
+  J2   pads para cables: 5V y GND desde un modulo cargador LiPo con salida
+       elevadora a 5 V, y BAT (positivo de la bateria) para medir la carga
+  SW4  interruptor deslizante vertical (SS12D00, paso 2.0 o 2.54), por DETRAS
+  D1   Schottky 1N5817: aisla el modulo cuando tambien hay USB conectado
+  R1,R2 100k: divisor /2 de la tension de bateria hacia A0
+Senales por la cara superior (VBUS y A0 por la inferior); GND en ambas caras.
 Todas las cotas en mm, origen en la esquina superior izquierda de la placa.
 """
 import math
@@ -46,9 +52,16 @@ BUTTONS = [("SW1", "SCROLL", CX - 13), ("SW2", "SELECT", CX), ("SW3", "BACK", CX
 BUZ = (CX, 83.0)
 BUZ_PITCH = 7.6
 
+# Alimentacion por bateria
+J2_Y, J2_X = 86.5, [("5V", "5V_IN", 33.0), ("GND", "GND", 35.54), ("BAT", "BAT", 38.08)]
+SW4 = (10.5, 84.0)                  # interruptor (cara inferior)
+D1_K, D1_A = (5.6, 75.5), (15.76, 75.5)
+R1 = ((41.5, 82.0), (41.5, 74.38))  # BAT -> A0
+R2 = ((44.2, 74.38), (44.2, 82.0))  # A0 -> GND
+
 # Que pin del Nano lleva cada senal (igual que en el video)
 SIGNALS = {"3V3": "3V3", "A1": "DIN", "A2": "CLK", "A3": "CS", "A4": "DC", "A5": "RST",
-           "A6": "BL", "D3": "SCROLL", "D4": "SELECT", "D5": "BACK", "D8": "BUZZER", "GND": "GND"}
+           "A6": "BL", "VBUS": "VBUS", "A0": "BAT_SENSE", "D3": "SCROLL", "D4": "SELECT", "D5": "BACK", "D8": "BUZZER", "GND": "GND"}
 NET_OF_DISPLAY = {"VCC": "3V3"}
 
 TRACK, TRACK_PWR, CLEARANCE = 0.3, 0.5, 0.25
@@ -83,7 +96,7 @@ def footprint(ref, value, x, y):
     return fp
 
 
-def pad(fp, num, x, y, size, drill, netname=None, square=False):
+def pad(fp, num, x, y, size, drill, netname=None, square=False, slot=None):
     p = pcbnew.PAD(fp)
     p.SetNumber(str(num))
     p.SetShape(pcbnew.PAD_SHAPE_RECT if square else pcbnew.PAD_SHAPE_CIRCLE)
@@ -91,6 +104,11 @@ def pad(fp, num, x, y, size, drill, netname=None, square=False):
     p.SetLayerSet(pcbnew.PAD.PTHMask())
     p.SetSize(P(size, size))
     p.SetDrillSize(P(drill, drill))
+    if slot:                                          # pad ovalado con ranura (ancho, alto)
+        p.SetShape(pcbnew.PAD_SHAPE_OVAL)
+        p.SetSize(P(size, slot[1] + 0.7))
+        p.SetDrillShape(pcbnew.PAD_DRILL_SHAPE_OBLONG)
+        p.SetDrillSize(P(*slot))
     p.SetPosition(P(x, y))
     p.SetPos0(p.GetPosition() - fp.GetPosition())     # posicion relativa (la que se guarda)
     if netname:
@@ -165,8 +183,8 @@ def text(s, x, y, size=1.0, layer=pcbnew.F_SilkS, angle=0, justify=None):
 tracks = []          # (netname, x1, y1, x2, y2, width) para la comprobacion de reglas
 
 
-def route(netname, pts, width=TRACK, chamfer=0.6):
-    """Pista por la cara superior siguiendo `pts`, con las esquinas a 45 grados."""
+def route(netname, pts, width=TRACK, chamfer=0.6, layer=pcbnew.F_Cu):
+    """Pista siguiendo `pts` (cara superior por defecto), con las esquinas a 45 grados."""
     out = [pts[0]]
     for i in range(1, len(pts) - 1):
         (ax, ay), (bx, by), (cx, cy) = pts[i - 1], pts[i], pts[i + 1]
@@ -180,10 +198,10 @@ def route(netname, pts, width=TRACK, chamfer=0.6):
         t.SetStart(P(x1, y1))
         t.SetEnd(P(x2, y2))
         t.SetWidth(FromMM(width))
-        t.SetLayer(pcbnew.F_Cu)
+        t.SetLayer(layer)
         t.SetNet(net(netname))
         board.Add(t)
-        tracks.append((netname, x1, y1, x2, y2, width))
+        tracks.append((netname, x1, y1, x2, y2, width, layer))
 
 
 # ---------------------------------------------------------------- contorno
@@ -256,7 +274,37 @@ circle(*BUZ, 6.0)
 text("+", buz_plus[0] + 2.0, BUZ[1] - 1.6, 1.2)
 text("BZ1", BUZ[0], BUZ[1], 0.9)
 
-text("TAMAGOCHI v1.0", CX, H - 1.6, 1.0)
+# ------------------------------------------------- alimentacion por bateria
+j2 = footprint("J2", "Entrada bateria (cables)", J2_X[1][2], J2_Y)
+for i, (label, netname, x) in enumerate(J2_X):
+    pad(j2, i + 1, x, J2_Y, 1.7, 1.0, netname, square=(i == 0))
+    text(label, x, J2_Y + 1.9, 0.6)
+rect(J2_X[0][2] - 1.3, J2_Y - 1.3, J2_X[2][2] + 1.3, J2_Y + 1.3)
+
+sw4 = footprint("SW4", "Interruptor SS12D00 (cara inferior)", *SW4)
+pad(sw4, 1, SW4[0] + 2.27, SW4[1], 2.3, 0.9, "5V_SW", slot=(1.6, 0.9))   # valen paso 2.0 y 2.54
+pad(sw4, 2, SW4[0], SW4[1], 1.5, 0.9, "5V_IN")
+pad(sw4, 3, SW4[0] - 2.27, SW4[1], 2.3, 0.9, None, slot=(1.6, 0.9))
+rect(SW4[0] - 4.3, SW4[1] - 2.2, SW4[0] + 4.3, SW4[1] + 2.2, pcbnew.B_SilkS)
+rect(SW4[0] - 4.3, SW4[1] - 2.2, SW4[0] + 4.3, SW4[1] + 2.2, pcbnew.F_Fab, 0.1)
+text("ON/OFF", SW4[0], SW4[1] - 2.6, 0.7)
+text("(detras)", SW4[0], SW4[1] + 3.6, 0.6)
+
+d1 = footprint("D1", "1N5817", (D1_K[0] + D1_A[0]) / 2, D1_K[1])
+pad(d1, 1, *D1_K, 2.0, 0.9, "VBUS", square=True)
+pad(d1, 2, *D1_A, 2.0, 0.9, "5V_SW")
+rect(D1_K[0] + 2.4, D1_K[1] - 1.35, D1_A[0] - 2.4, D1_K[1] + 1.35)
+line(D1_K[0] + 3.2, D1_K[1] - 1.35, D1_K[0] + 3.2, D1_K[1] + 1.35, w=0.4)     # banda del catodo
+text("D1", (D1_K[0] + D1_A[0]) / 2 + 0.6, D1_K[1], 0.8)
+
+for ref, (a, b), n1, n2 in (("R1", R1, "BAT", "BAT_SENSE"), ("R2", R2, "BAT_SENSE", "GND")):
+    fp = footprint(ref, "100k", a[0], (a[1] + b[1]) / 2)
+    pad(fp, 1, *a, 1.6, 0.8, n1)
+    pad(fp, 2, *b, 1.6, 0.8, n2)
+    rect(a[0] - 1.15, min(a[1], b[1]) + 1.2, a[0] + 1.15, max(a[1], b[1]) - 1.2)
+text("R1 R2 100k", (R1[0][0] + R2[0][0]) / 2, 72.6, 0.6)
+
+text("TAMAGOCHI v1.1", 24, H - 1.6, 1.0)
 
 # ------------------------------------------------------------------ pistas
 # Pantalla: salen por la izquierda del Nano, bajan en paralelo y entran a J1.
@@ -281,6 +329,17 @@ for k, (pin, turn_y) in enumerate((("D3", 60.0), ("D4", 61.0), ("D5", 62.0))):
 px, py = pin_xy["D8"][0]
 lane = NANO_RIGHT_X + 6.38
 route("BUZZER", [(px, py), (lane, py), (lane, BUZ[1]), buz_plus])
+
+# Bateria: 5V del modulo -> interruptor -> D1 -> VBUS del Nano (este tramo por detras)
+route("5V_IN", [(J2_X[0][2], J2_Y), (SW4[0], J2_Y), SW4], TRACK_PWR)
+route("5V_SW", [D1_A, (D1_A[0], 80.5), (SW4[0] + 2.27, 80.5), (SW4[0] + 2.27, SW4[1])], TRACK_PWR)
+vx, vy = pin_xy["VBUS"][0]
+route("VBUS", [(vx, vy), (D1_K[0], vy), D1_K], TRACK_PWR, layer=pcbnew.B_Cu)
+# Medida de bateria: BAT -> R1 -> A0 -> R2 -> GND
+route("BAT", [(J2_X[2][2], J2_Y), (R1[0][0], J2_Y), R1[0]])
+route("BAT_SENSE", [R1[1], R2[0]])
+ax, ay = pin_xy["A0"][0]
+route("BAT_SENSE", [R2[0], (R2[0][0], 42.6), (ax + 2.12, 42.6), (ax + 2.12, ay), (ax, ay)], layer=pcbnew.B_Cu)
 
 # ------------------------------------------------------------- planos GND
 for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
@@ -321,24 +380,24 @@ def seg_dist(a, b):
 
 
 errors, worst = [], 99.0
-objs = [(n, (x1, y1, x2, y2), w / 2, f"pista {n}") for n, x1, y1, x2, y2, w in tracks]
+objs = [(n, (x1, y1, x2, y2), w / 2, f"pista {n}", layer) for n, x1, y1, x2, y2, w, layer in tracks]
 for fp in board.GetFootprints():
     for p in fp.Pads():
         x, y = ToMM(p.GetPosition().x), ToMM(p.GetPosition().y)
         r = ToMM(p.GetSize().x) / 2 * (1.4143 if p.GetShape() == pcbnew.PAD_SHAPE_RECT else 1)
         name = p.GetNetname() or f"sin-red-{fp.GetReference()}-{p.GetNumber()}-{x:.1f}-{y:.1f}"
-        objs.append((name, (x, y, x, y), r, f"pad {fp.GetReference()}.{p.GetNumber()} ({name})"))
+        objs.append((name, (x, y, x, y), r, f"pad {fp.GetReference()}.{p.GetNumber()} ({name})", None))
         if not (r + 0.3 <= x <= W - r - 0.3 and r + 0.3 <= y <= H - r - 0.3):
             errors.append(f"pad demasiado cerca del borde: {fp.GetReference()}.{p.GetNumber()}")
-for i, (n1, g1, r1, d1) in enumerate(objs):
-    for n2, g2, r2, d2 in objs[i + 1:]:
-        if n1 == n2:
+for i, (n1, g1, r1, d1, l1) in enumerate(objs):
+    for n2, g2, r2, d2, l2 in objs[i + 1:]:
+        if n1 == n2 or (l1 is not None and l2 is not None and l1 != l2):   # los pads THT estan en ambas caras
             continue
         gap = seg_dist(g1, g2) - r1 - r2
         worst = min(worst, gap)
         if gap < CLEARANCE:
             errors.append(f"separacion {gap:.2f} mm entre {d1} y {d2}")
-for n, x1, y1, x2, y2, w in tracks:
+for n, x1, y1, x2, y2, w, _ in tracks:
     if min(x1, x2) < 1 or max(x1, x2) > W - 1 or min(y1, y2) < 1 or max(y1, y2) > H - 1:
         errors.append(f"pista {n} a menos de 1 mm del borde")
 

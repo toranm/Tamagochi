@@ -14,6 +14,8 @@ void digitalWrite(int p, int v) { g_pins[p] = v; }
 int digitalRead(int p) { return g_pins[p]; }
 void tone(int, unsigned f, unsigned long) { g_tones.push_back(f); }
 void noTone(int) {}
+static uint32_t g_batt_mv = 0;                       // 0 = cable BAT sin conectar
+uint32_t analogReadMilliVolts(int) { return g_batt_mv / 2; }
 
 #include "../../firmware/VirtualPet/VirtualPet.ino"
 
@@ -29,7 +31,9 @@ static void shot(const char *name) {
   fclose(f);
 }
 static void run(unsigned long ms) { unsigned long end = g_now + ms; while (g_now < end) { loop(); g_now += 5; } }
-static void press(int pin) { g_pins[pin] = LOW; run(60); g_pins[pin] = HIGH; run(60); }
+static void rawPress(int pin) { g_pins[pin] = LOW; run(60); g_pins[pin] = HIGH; run(60); }
+// Como haria una persona: si la pantalla esta apagada, una pulsacion extra para despertarla.
+static void press(int pin) { if (screenAsleep) rawPress(BACK_BUTTON_PIN); rawPress(pin); }
 #define CHECK(c) do { if (!(c)) { printf("FALLO linea %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
 int main() {
@@ -40,8 +44,13 @@ int main() {
   run(500); CHECK(currentScreen == TITLE);
   press(SELECT_BUTTON_PIN); CHECK(currentScreen == PET);
   shot("02_mascota");
-  int x0 = petPositionX; run(60000);                      // 1 minuto paseando
+  int x0 = petPositionX; run(59000);
+  CHECK(!screenAsleep && g_pins[TFT_BACKLIGHT_PIN] == HIGH);
+  run(1000);                                              // 1 minuto paseando sin tocar nada
+  CHECK(screenAsleep && g_pins[TFT_BACKLIGHT_PIN] == LOW);
   CHECK(petPositionX != x0); CHECK(hunger == 66 && fun == 66 && happiness == 66);
+  rawPress(SCROLL_BUTTON_PIN);                            // solo despierta, no abre el menu
+  CHECK(!screenAsleep && g_pins[TFT_BACKLIGHT_PIN] == HIGH && currentScreen == PET);
   shot("03_mascota_paseo");
   press(SELECT_BUTTON_PIN); press(BACK_BUTTON_PIN); CHECK(currentScreen == PET);
   press(SCROLL_BUTTON_PIN); CHECK(currentScreen == MENU); shot("04_menu");
@@ -68,9 +77,17 @@ int main() {
   press(SCROLL_BUTTON_PIN); press(SELECT_BUTTON_PIN); shot("10_estado_lleno");
   press(BACK_BUTTON_PIN); press(BACK_BUTTON_PIN); CHECK(currentScreen == PET);
   hunger = 2; run(60000); CHECK(hunger == 0);
+  rawPress(BACK_BUTTON_PIN);                               // despertar
   g_pins[SCROLL_BUTTON_PIN] = LOW; run(3000);              // mantener pulsado = 1 sola pulsacion
   CHECK(currentScreen == MENU && selectedMenuItem == 0); g_pins[SCROLL_BUTTON_PIN] = HIGH; run(50);
   press(SELECT_BUTTON_PIN); shot("11_estado_hambre0");
+  CHECK(readBatteryPercent() == -1);                       // sin bateria no hay icono
+  g_batt_mv = 4200; CHECK(readBatteryPercent() == 100);
+  g_batt_mv = 3750; CHECK(readBatteryPercent() == 50);
+  g_batt_mv = 3000; CHECK(readBatteryPercent() == 0);
+  g_batt_mv = 3900; press(BACK_BUTTON_PIN); press(SELECT_BUTTON_PIN); shot("12_estado_bateria");
+  g_batt_mv = 3400; press(BACK_BUTTON_PIN); press(BACK_BUTTON_PIN); CHECK(currentScreen == PET);
+  shot("13_mascota_bateria_baja");
   CHECK(g_oob == 0);
   if (fails) printf("%d FALLOS\n", fails); else printf("SIMULACION OK\n");
   return fails != 0;

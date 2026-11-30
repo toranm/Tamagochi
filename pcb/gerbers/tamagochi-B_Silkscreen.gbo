@@ -1,15 +1,25 @@
 %TF.GenerationSoftware,KiCad,Pcbnew,7.0.11+dfsg-1build4*%
-%TF.CreationDate,2026-11-30T15:04:54+00:00*%
+%TF.CreationDate,2026-11-30T15:14:32+00:00*%
 %TF.ProjectId,tamagochi,74616d61-676f-4636-9869-2e6b69636164,rev?*%
 %TF.SameCoordinates,Original*%
 %TF.FileFunction,Legend,Bot*%
 %TF.FilePolarity,Positive*%
 %FSLAX46Y46*%
 G04 Gerber Fmt 4.6, Leading zero omitted, Abs format (unit mm)*
-G04 Created by KiCad (PCBNEW 7.0.11+dfsg-1build4) date 2026-11-30 15:04:54*
+G04 Created by KiCad (PCBNEW 7.0.11+dfsg-1build4) date 2026-11-30 15:14:32*
 %MOMM*%
 %LPD*%
 G01*
 G04 APERTURE LIST*
+%ADD10C,0.150000*%
 G04 APERTURE END LIST*
+D10*
+X14800000Y-86200000D02*
+X6200000Y-86200000D01*
+X14800000Y-81800000D02*
+X14800000Y-86200000D01*
+X6200000Y-86200000D02*
+X6200000Y-81800000D01*
+X6200000Y-81800000D02*
+X14800000Y-81800000D01*
 M02*

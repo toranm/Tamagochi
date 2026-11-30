@@ -35,3 +35,4 @@ void digitalWrite(int pin, int v);
 int digitalRead(int pin);
 void tone(int pin, unsigned freq, unsigned long dur = 0);
 void noTone(int pin);
+uint32_t analogReadMilliVolts(int pin);

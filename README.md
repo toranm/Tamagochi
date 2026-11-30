@@ -1,7 +1,7 @@
 # Tamagochi – Mi Mascota Virtual
 
 Mascota virtual de bolsillo basada en el tutorial *How To Build Your Own Virtual Pet* (Coco):
-Arduino Nano ESP32 + pantalla ST7735 de 1.8" + 3 botones + zumbador pasivo.
+Arduino Nano ESP32 + pantalla ST7735 de 1.8" + 3 botones + zumbador pasivo, **alimentado por batería LiPo** (o por USB).
 Este repositorio contiene las tres partes: **firmware**, **PCB** y **carcasa imprimible en 3D**.
 
 | Pantallas (simulación del firmware real) | PCB | Carcasa |
@@ -26,8 +26,18 @@ Este repositorio contiene las tres partes: **firmware**, **PCB** y **carcasa imp
 | 1 | Tira hembra 1×8, 2.54 mm, 8.5 mm de alto | zócalo de la pantalla (J1) |
 | 3 | Pulsador táctil 6×6×5 mm, 4 patas THT | SW1–SW3 |
 | 1 | Zumbador **pasivo** 12 mm, paso 7.6 mm | BZ1 |
-| 4 | Tornillo M2.5 × 12 mm | rosca directa en el plástico |
+| 4 | Tornillo M2.5 × 16 mm | rosca directa en el plástico |
 | 1 | PCB (`pcb/tamagochi-gerbers.zip`) | 48 × 92 mm, 2 capas, 1.6 mm |
+
+Para la batería (opcional: sin estas piezas funciona igual enchufado por USB):
+
+| Cant. | Componente | Notas |
+|---|---|---|
+| 1 | Batería LiPo 1S 3.7 V con protección, p. ej. 503450 (~1000 mAh, 34 × 50 × 5 mm) | cabe bajo la PCB |
+| 1 | Módulo cargador LiPo **con salida elevadora a 5 V** (carga + protección + boost), con USB-C | hasta ~20 × 30 × 5 mm; pads `B+ B−` y `OUT 5V/GND` |
+| 1 | Interruptor deslizante vertical SS12D00 (3 pines) | SW4, se suelda por **detrás** |
+| 1 | Diodo Schottky 1N5817 | D1 |
+| 2 | Resistencia 100 kΩ | R1, R2 (medida de batería) |
 
 ## Conexiones (las mismas del vídeo)
 
@@ -38,6 +48,33 @@ Este repositorio contiene las tres partes: **firmware**, **PCB** y **carcasa imp
 | Pantalla DC / RST / BL | A4 / A5 / A6 | 11 / 12 / 13 |
 | Botón SCROLL / SELECT / BACK | D3 / D4 / D5 (a GND al pulsar) | 6 / 7 / 8 |
 | Zumbador (+) | D8 | 17 |
+
+## Alimentación por batería
+
+```
+LiPo ── B+/B− [módulo cargador + elevador 5 V] OUT+ ── J2 "5V" ── SW4 ── D1 ──► VBUS del Nano
+                                               OUT− ── J2 "GND"
+LiPo (+) ───────────────────────────────────────────── J2 "BAT" ── R1 ──┬── A0
+                                                                  R2 ──┴── GND
+```
+
+- El módulo sube los 3.7 V de la LiPo a 5 V y entra por el pin **VBUS** del Nano, igual que si viniera
+  del USB (el pin VIN del Nano ESP32 necesita 6 V o más, así que no sirve una LiPo directa).
+- **SW4** enciende y apaga. **D1** evita que el USB del Nano y el módulo se alimenten entre sí, de modo
+  que puedes programar por USB con la batería puesta.
+- La batería se carga por el USB **del módulo** (abertura en la parte inferior de la carcasa); el USB-C
+  del Nano (arriba) es solo para programar.
+- El cable **BAT** es opcional: con él aparece un icono de batería en la pantalla de la mascota y en
+  *Estado* (rojo por debajo del 15 %). Si no lo conectas, no se dibuja. Si no montas R1/R2, pon
+  `BATTERY_SENSE_ENABLED 0` en el sketch.
+- Para ahorrar, la retroiluminación se apaga tras 60 s sin pulsar nada (`SCREEN_SLEEP_MS`); cualquier
+  botón la enciende y la mascota sigue viva mientras tanto. La CPU va a 80 MHz.
+- Autonomía orientativa (no medida): unos 90 mA con pantalla encendida → alrededor de 8–10 h con 1000 mAh.
+
+A tener en cuenta al elegir el módulo: algunos elevadores tipo *power bank* (p. ej. basados en IP5306)
+se apagan solos con consumos bajos, y esta placa consume poco con la pantalla apagada; elige uno sin
+apagado automático. SW4 corta la salida del módulo, no la batería, así que el módulo y el divisor
+R1/R2 (~20 µA) siguen gastando un poco en reposo.
 
 ## Firmware
 
@@ -63,29 +100,39 @@ GFX real, recorre todas las pantallas comprobando la lógica y regenera `docs/pa
 
 - Todo es de agujero pasante. El Nano va en la cara superior con el USB-C hacia arriba; la pantalla se
   enchufa en J1 y queda *encima* del Nano; debajo están los tres botones y el zumbador.
-- Señales por la cara superior (0.3 mm; 3V3 a 0.5 mm) y plano de GND en ambas caras.
+- Señales por la cara superior (0.3 mm; alimentación a 0.5 mm), VBUS y A0 por la inferior, y plano de GND en ambas caras.
+- Abajo están la entrada de batería J2 (pads para soldar cables), D1, R1/R2 y, por detrás, el interruptor
+  SW4 (sus pads ranurados admiten paso de 2.0 y de 2.54 mm).
 - Para fabricar sube `pcb/tamagochi-gerbers.zip` (JLCPCB, PCBWay…): 2 capas, 1.6 mm, opciones por defecto.
 - `pcb/export.sh` regenera la placa y los gerbers desde `generate_pcb.py`. El script comprueba
   separaciones entre pistas/pads y que no queden redes sin conectar.
 
-Orden de soldadura recomendado: pulsadores → zócalo J1 → zumbador (el **+** hacia la marca) → Nano ESP32.
+Orden de soldadura recomendado: R1, R2 y D1 (la banda hacia la marca) → pulsadores → zócalo J1 →
+zumbador (el **+** hacia la marca) → Nano ESP32 → SW4 por detrás → cables de J2. Corta las patas a ras
+por detrás, que debajo va la batería.
 
 ## Carcasa
 
 Tres piezas (`case/stl/`): `carcasa_frontal.stl`, `carcasa_trasera.stl` y `boton_x3.stl` (imprimir 3).
 PLA o PETG, capa de 0.2 mm, sin soportes; la frontal ya viene orientada boca abajo. Medidas exteriores
-52.8 × 96.8 × 24.6 mm.
+52.8 × 96.8 × 30.1 mm.
 
-Montaje: PCB sobre los postes de la tapa trasera → colocar los tres capuchones sobre los pulsadores →
-tapa frontal → 4 tornillos M2.5×12 desde atrás (atraviesan la PCB y roscan en las torretas del frontal).
+La tapa trasera aloja la batería (bajo la pantalla, sujeta con cinta de doble cara) y el módulo cargador
+(abajo, con su USB asomando por la abertura inferior). La palanca de SW4 queda en un rebaje de la tapa
+trasera y se mueve con la uña.
+
+Montaje: batería y módulo pegados en la tapa trasera y cableados a J2 → PCB sobre los postes →
+colocar los tres capuchones sobre los pulsadores → tapa frontal → 4 tornillos M2.5×16 desde atrás (atraviesan la PCB y roscan en las torretas del frontal).
 Un trocito de espuma adhesiva entre el Nano y la pantalla evita que el extremo libre de ésta se mueva.
 
-![interior](docs/carcasa_frontal_interior.png)
+| Interior del frontal | Tapa trasera | Sección |
+|---|---|---|
+| ![interior](docs/carcasa_frontal_interior.png) | ![trasera](docs/carcasa_trasera.png) | ![seccion](docs/carcasa_seccion.png) |
 
 ## ⚠️ Comprobar antes de pedir la PCB o imprimir
 
 No he podido consultar la hoja de dimensiones del módulo de pantalla ni probar en hardware real, así que
-estas tres cosas hay que verificarlas con las piezas en la mano:
+estas cosas hay que verificarlas con las piezas en la mano:
 
 1. **Orden de los pines de la pantalla.** La PCB asume que, mirando la pantalla de frente con los pines
    abajo, el orden de izquierda a derecha es `VCC GND DIN CLK CS DC RST BL` (está serigrafiado en J1).
@@ -97,6 +144,12 @@ estas tres cosas hay que verificarlas con las piezas en la mano:
 3. **Medidas de la pantalla para la carcasa.** La ventana supone un módulo de 34 × 56.5 mm con el área
    visible de 28 × 35 mm casi centrada. Mide el tuyo y ajusta `win_w`, `win_h`, `win_dy` y `disp_top_z`
    en `case/tamagochi_case.scad`; lo mismo con `switch_top` si tus pulsadores no son de 5 mm de alto.
+
+4. **Batería, módulo cargador e interruptor.** Los módulos cargador-elevador no tienen un tamaño estándar:
+   mide el tuyo y ajusta `chg_x`, `chg_w`, `chg_h` (abertura del USB de carga) y `batt` en el `.scad`.
+   El rebaje del interruptor supone un SS12D00 con cuerpo de 4.7 mm y palanca de 3 mm (`sw_body_h`,
+   `sw_lever_h`); con palanca de 4–5 mm es más cómodo. Comprueba con un polímetro que el módulo da 5 V
+   antes de conectarlo a J2.
 
 Lo que sí está verificado: el firmware compila y se ejecuta en el simulador con la librería GFX real
 (no se ha compilado para el ESP32 en este entorno), la PCB pasa la comprobación de reglas y conectividad

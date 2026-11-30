@@ -5,7 +5,8 @@
 //    openscad -D 'part="front"'  -o stl/carcasa_frontal.stl tamagochi_case.scad
 //  Imprimir: frontal boca abajo (ya sale girada), trasera tal cual,
 //  3 x boton. PLA/PETG, capa 0.2 mm, sin soportes.
-//  Tornilleria: 4 x M2.5 x 12 mm (rosca directa en el plastico).
+//  Tornilleria: 4 x M2.5 x 16 mm (rosca directa en el plastico).
+//  La tapa trasera aloja la bateria LiPo y el modulo cargador/elevador.
 //
 //  Coordenadas iguales que en la PCB: origen esquina superior izquierda,
 //  X a la derecha, Y hacia abajo (aqui se invierte Y). Z=0 = cara
@@ -33,9 +34,21 @@ clr = 0.4;        // holgura PCB-pared
 wall = 2.0;
 face = 2.0;       // grosor de la cara frontal
 floor_t = 2.0;
-back_gap = 3.0;   // hueco bajo la PCB para las soldaduras
+back_gap = 8.5;   // hueco bajo la PCB: soldaduras (2) + bateria/modulo (hasta 6)
 front_h = 16.0;   // hueco interior sobre la PCB
 boss_d = 5.2;  pilot_d = 2.1;  screw_d = 2.9;  head_d = 5.2;  head_h = 1.6;
+
+// ---- Bateria (MIDE TUS PIEZAS y ajusta)
+batt = [34, 50, 5.5];          // LiPo 503450 (ancho, largo, grosor); va bajo la pantalla
+batt_y = 4;                    // Y (PCB) del borde superior de la bateria
+chg_x = 28;                    // centro del puerto de carga del modulo (pared inferior)
+chg_w = 13;  chg_h = 7;        // hueco para el conector USB de carga
+chg_mod = [18, 28, 4.5];       // modulo cargador (solo para la vista de conjunto)
+sw_pos = [10.5, 84];           // interruptor SW4 (cara inferior de la PCB)
+sw_body_h = 4.7;               // alto del cuerpo del interruptor (SS12D00)
+sw_lever_h = 3.0;              // largo de la palanca (G3 = 3 mm, G4 = 4 mm...)
+sw_pocket = [11.5, 7.5];       // rebaje exterior para llegar a la palanca con la una
+sw_slot = [7.5, 3.6];
 
 // ---- Botones
 btn_d = 7.0;  btn_hole = 7.5;  btn_flange_d = 9.0;  btn_flange_t = 1.2;
@@ -90,6 +103,8 @@ module front() {
 
 module back() {
   depth = floor_t + back_gap + pcb_t;
+  // cara interior del suelo bajo el interruptor: 0.8 mm por debajo de su cuerpo
+  sw_floor_z = -(pcb_t + sw_body_h + 0.8);
   difference() {
     union() {
       difference() {
@@ -97,7 +112,18 @@ module back() {
         translate([0, 0, -depth + floor_t]) rrect(-clr, depth);
       }
       for (h = holes) translate([h[0], Y(h[1]), -depth + 0.1]) cylinder(d = 6.4, h = floor_t + back_gap - 0.1);
+      // macizo bajo el interruptor (el suelo sube hasta casi tocar su cuerpo)
+      translate([sw_pos[0] - sw_pocket[0] / 2 - 1.2, Y(sw_pos[1]) - sw_pocket[1] / 2 - 1.2, -depth + 0.1])
+        cube([sw_pocket[0] + 2.4, sw_pocket[1] + 2.4, sw_floor_z + depth - 0.1]);
+      // tope que separa la bateria del modulo cargador
+      translate([8, Y(batt_y + batt[1] + 1.5), -depth + 0.1]) cube([32, 1.2, floor_t + batt[2]]);
     }
+    // rebaje y ranura de la palanca del interruptor
+    translate([sw_pos[0] - sw_pocket[0] / 2, Y(sw_pos[1]) - sw_pocket[1] / 2, -depth - 0.1])
+      cube([sw_pocket[0], sw_pocket[1], sw_floor_z - 1.2 + depth + 0.1]);
+    translate([sw_pos[0] - sw_slot[0] / 2, Y(sw_pos[1]) - sw_slot[1] / 2, -depth]) cube([sw_slot[0], sw_slot[1], depth]);
+    // puerto de carga (pared inferior)
+    translate([chg_x - chg_w / 2, -g - 1, -depth + floor_t]) cube([chg_w, g + 2, chg_h]);
     for (h = holes) translate([h[0], Y(h[1]), -depth - 0.1]) {
       cylinder(d = screw_d, h = depth + 1);
       cylinder(d = head_d, h = head_h + 0.1);
@@ -133,6 +159,11 @@ module mock_parts() {  // solo para la vista de conjunto
     color("orange") translate([0, 0, switch_top - btn_recess]) button();
   }
   color("black") translate([buzzer[0], Y(buzzer[1]), 0]) cylinder(d = 12, h = 9.5);
+  zf = -(pcb_t + back_gap);   // suelo interior
+  color("silver") translate([pcb_w / 2 - batt[0] / 2, Y(batt_y + batt[1]), zf]) cube(batt);       // bateria
+  color("royalblue") translate([chg_x - chg_mod[0] / 2, Y(pcb_h) + 0.2, zf + 0.3]) cube(chg_mod);  // cargador
+  color("dimgray") translate([sw_pos[0] - 4.3, Y(sw_pos[1]) - 2.2, -pcb_t - sw_body_h]) cube([8.6, 4.4, sw_body_h]);
+  color("white") translate([sw_pos[0] - 2, Y(sw_pos[1]) - 1, -pcb_t - sw_body_h - sw_lever_h]) cube([2, 2, sw_lever_h]);
 }
 
 if (part == "front") translate([0, pcb_h, front_h + face]) rotate([180, 0, 0]) front();

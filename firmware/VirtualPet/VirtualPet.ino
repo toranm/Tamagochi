@@ -11,6 +11,7 @@
 //              DC->A4    RST->A5   BL->A6
 //    Botones   SCROLL->D3   SELECT->D4   BACK->D5   (el otro pin a GND)
 //    Zumbador  (+)->D8      (-)->GND
+//    Bateria   (opcional) positivo de la LiPo -> divisor 100k/100k -> A0
 // =====================================================================
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7735.h>
@@ -38,6 +39,17 @@
 #define BACK_BUTTON_PIN   D5
 
 #define BUZZER_PIN        D8
+
+// ---------------------------------------------------------------- Bateria
+// La PCB lleva un divisor /2 (R1, R2) entre el positivo de la bateria y A0.
+// Pon 0 si no montas R1/R2 o no conectas el cable BAT.
+#define BATTERY_SENSE_ENABLED 1
+#define BATTERY_SENSE_PIN     A0
+#define BATTERY_EMPTY_MV      3300
+#define BATTERY_FULL_MV       4200
+// La pantalla se apaga tras este tiempo sin pulsar nada (0 = nunca).
+// Cualquier boton la vuelve a encender; la mascota sigue viva mientras tanto.
+#define SCREEN_SLEEP_MS       60000UL
 
 // Si la imagen sale boca abajo en tu carcasa, cambia 0 por 2.
 #define DISPLAY_ROTATION  0
@@ -98,6 +110,43 @@ void playStartupJingle() {
   noTone(BUZZER_PIN);
 }
 
+// -------------------------------------------------------------- Bateria
+// Devuelve 0..100, o -1 si no hay bateria conectada a la medida.
+int readBatteryPercent() {
+#if BATTERY_SENSE_ENABLED
+  long total = 0;
+  for (int i = 0; i < 8; i++) total += analogReadMilliVolts(BATTERY_SENSE_PIN);
+  long batteryMv = (total / 8) * 2;                 // deshacer el divisor /2
+  if (batteryMv < 2500) return -1;                  // cable BAT sin conectar
+  long percent = (batteryMv - BATTERY_EMPTY_MV) * 100 / (BATTERY_FULL_MV - BATTERY_EMPTY_MV);
+  return percent < 0 ? 0 : (percent > 100 ? 100 : (int)percent);
+#else
+  return -1;
+#endif
+}
+
+// Icono pequeno arriba a la derecha; no dibuja nada si no hay bateria.
+void drawBatteryIcon(uint16_t backgroundColor) {
+  int percent = readBatteryPercent();
+  if (percent < 0) return;
+  int x = display.width() - 22, y = 3;
+  display.fillRect(x, y, 20, 9, backgroundColor);
+  display.drawRect(x, y, 17, 9, COLOR_BLACK);
+  display.fillRect(x + 17, y + 3, 2, 3, COLOR_BLACK);
+  int fillWidth = (13 * percent + 50) / 100;
+  if (percent > 0 && fillWidth < 2) fillWidth = 2;
+  display.fillRect(x + 2, y + 2, fillWidth, 5, percent <= 15 ? 0xF800 : 0x2DA6);   // rojo si queda poca
+}
+
+// ------------------------------------------------------ Ahorro de energia
+unsigned long lastActivityTime = 0;
+bool screenAsleep = false;
+
+void setBacklight(bool on) {
+  digitalWrite(TFT_BACKLIGHT_PIN, on ? HIGH : LOW);
+  screenAsleep = !on;
+}
+
 // ------------------------------------------------------ Pantalla titulo
 void drawTitleScreen() {
   display.fillScreen(COLOR_WHITE);
@@ -147,6 +196,7 @@ void enterPetScreen() {
   petPositionY = (display.height() - PET_HEIGHT) / 2;
   lastPetStepTime = millis();
   drawPet();
+  drawBatteryIcon(PET_SCREEN_COLOR);
 }
 
 void updatePetMovement() {
@@ -225,6 +275,7 @@ void drawStatusScreen() {
   drawStatBar(46,  "Hambre",    hunger,    HUNGER_BAR_COLOR);
   drawStatBar(82,  "Diversion", fun,       FUN_BAR_COLOR);
   drawStatBar(118, "Felicidad", happiness, HAPPINESS_BAR_COLOR);
+  drawBatteryIcon(MENU_SCREEN_COLOR);
 }
 
 // --------------------------------------------------------------- Comida
@@ -308,6 +359,9 @@ void playBallAnimation() {
 
 // ================================================================ setup
 void setup() {
+#if defined(ESP32)
+  setCpuFrequencyMhz(80);                  // de sobra para este juego y gasta menos bateria
+#endif
   pinMode(BUZZER_PIN, OUTPUT);
   pinMode(TFT_BACKLIGHT_PIN, OUTPUT);
   digitalWrite(TFT_BACKLIGHT_PIN, HIGH);
@@ -323,11 +377,23 @@ void setup() {
 
   drawTitleScreen();
   playStartupJingle();
+  lastActivityTime = millis();
 }
 
 // ================================================================= loop
 void loop() {
   ButtonPress pressedButton = getPressedButton();
+
+  // Ahorro de bateria: apagar la retroiluminacion si nadie toca nada.
+  if (pressedButton != NO_BUTTON) {
+    lastActivityTime = millis();
+    if (screenAsleep) {
+      setBacklight(true);
+      pressedButton = NO_BUTTON;           // esta pulsacion solo despierta la pantalla
+    }
+  } else if (SCREEN_SLEEP_MS > 0 && !screenAsleep && millis() - lastActivityTime >= SCREEN_SLEEP_MS) {
+    setBacklight(false);
+  }
 
   // Los estados bajan 1 punto cada 15 s mientras miras a la mascota.
   if (currentScreen == PET) {
@@ -336,6 +402,7 @@ void loop() {
       hunger    = keepBetween0And100(hunger - 1);
       fun       = keepBetween0And100(fun - 1);
       happiness = keepBetween0And100(happiness - 1);
+      drawBatteryIcon(PET_SCREEN_COLOR);
     }
   } else {
     lastStatDropTime = millis();   // el reloj solo corre en la pantalla de la mascota
