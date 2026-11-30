@@ -14,7 +14,7 @@ Este repositorio contiene las tres partes: **firmware**, **PCB** y **carcasa imp
 |---|---|
 | `firmware/VirtualPet/` | Sketch de Arduino (`VirtualPet.ino`) y los 4 sprites (`pet.h`, `icecream.h`, `burger.h`, `ball.h`) |
 | `pcb/` | `tamagochi.kicad_pcb` (KiCad 7), `tamagochi-gerbers.zip` listo para fabricar, vistas SVG y el script que la genera |
-| `case/` | `tamagochi_case.scad` (paramétrico) y los STL en `case/stl/` |
+| `case/` | Dos carcasas paramétricas (v1 y `v2/`), sus STL, `medidas.scad` y `PENDIENTE.md` |
 | `tools/` | Generador de sprites y simulador del firmware para PC |
 
 ## Materiales
@@ -111,23 +111,42 @@ Orden de soldadura recomendado: R1, R2 y D1 (la banda hacia la marca) → pulsad
 zumbador (el **+** hacia la marca) → Nano ESP32 → SW4 por detrás → cables de J2. Corta las patas a ras
 por detrás, que debajo va la batería.
 
-## Carcasa
+## Carcasas
 
-Tres piezas (`case/stl/`): `carcasa_frontal.stl`, `carcasa_trasera.stl` y `boton_x3.stl` (imprimir 3).
-PLA o PETG, capa de 0.2 mm, sin soportes; la frontal ya viene orientada boca abajo. Medidas exteriores
-52.8 × 96.8 × 30.1 mm.
+> **Estado: pendientes de medidas.** Las dos carcasas dependen de medidas que todavía son supuestas
+> (pantalla, pulsadores, batería, módulo cargador e interruptor). Están todas en `case/medidas.scad` y
+> la lista de qué falta medir, en [`case/PENDIENTE.md`](case/PENDIENTE.md). Los STL actuales son
+> provisionales: tras medir, se cambian los valores y `case/exportar.sh` regenera ambas versiones.
+
+Las dos comparten PCB, interior y montaje; solo cambia el exterior.
+
+| v2 – estilo actual (`case/v2/`) | v1 – original (`case/`) |
+|---|---|
+| ![v2](docs/carcasa_v2.png) | ![v1](docs/carcasa.png) |
+
+**v2** (`case/v2/tamagochi_case_v2.scad`, STL en `case/v2/stl/`): cantos achaflanados, pantalla tras un
+rebaje para una lente de metacrilato ahumado de 1 mm (opcional; plantilla en `v2_lente.dxf`), botones
+casi enrasados y cóncavos dentro de una isla tipo píldora, altavoz de tres ranuras, junta vista entre
+las dos mitades y aberturas redondeadas para los USB. Pensada para imprimir en dos colores
+(frontal claro, trasera oscura, botones de acento).
+
+**v1** (`case/tamagochi_case.scad`, STL en `case/stl/`): la caja sencilla de cantos rectos.
+
+En ambas: tres piezas (frontal, trasera y botón × 3), PLA o PETG, capa de 0.2 mm, sin soportes; la
+frontal ya viene orientada boca abajo. Medidas exteriores 52.8 × 96.8 × 30.1 mm.
 
 La tapa trasera aloja la batería (bajo la pantalla, sujeta con cinta de doble cara) y el módulo cargador
 (abajo, con su USB asomando por la abertura inferior). La palanca de SW4 queda en un rebaje de la tapa
 trasera y se mueve con la uña.
 
 Montaje: batería y módulo pegados en la tapa trasera y cableados a J2 → PCB sobre los postes →
-colocar los tres capuchones sobre los pulsadores → tapa frontal → 4 tornillos M2.5×16 desde atrás (atraviesan la PCB y roscan en las torretas del frontal).
-Un trocito de espuma adhesiva entre el Nano y la pantalla evita que el extremo libre de ésta se mueva.
+colocar los tres capuchones sobre los pulsadores → tapa frontal → 4 tornillos M2.5×16 desde atrás
+(atraviesan la PCB y roscan en las torretas del frontal). Un trocito de espuma adhesiva entre el Nano y
+la pantalla evita que el extremo libre de ésta se mueva.
 
-| Interior del frontal | Tapa trasera | Sección |
+| Interior del frontal (v1) | Tapa trasera (v2) | Sección |
 |---|---|---|
-| ![interior](docs/carcasa_frontal_interior.png) | ![trasera](docs/carcasa_trasera.png) | ![seccion](docs/carcasa_seccion.png) |
+| ![interior](docs/carcasa_frontal_interior.png) | ![trasera](docs/carcasa_v2_trasera.png) | ![seccion](docs/carcasa_seccion.png) |
 
 ## ⚠️ Comprobar antes de pedir la PCB o imprimir
 
@@ -143,10 +162,10 @@ estas cosas hay que verificarlas con las piezas en la mano:
    izquierda y `D12, D11…` a la derecha); compáralo con tu placa.
 3. **Medidas de la pantalla para la carcasa.** La ventana supone un módulo de 34 × 56.5 mm con el área
    visible de 28 × 35 mm casi centrada. Mide el tuyo y ajusta `win_w`, `win_h`, `win_dy` y `disp_top_z`
-   en `case/tamagochi_case.scad`; lo mismo con `switch_top` si tus pulsadores no son de 5 mm de alto.
+   en `case/medidas.scad`; lo mismo con `switch_top` si tus pulsadores no son de 5 mm de alto.
 
 4. **Batería, módulo cargador e interruptor.** Los módulos cargador-elevador no tienen un tamaño estándar:
-   mide el tuyo y ajusta `chg_x`, `chg_w`, `chg_h` (abertura del USB de carga) y `batt` en el `.scad`.
+   mide el tuyo y ajusta `chg_x`, `chg_w`, `chg_h` (abertura del USB de carga) y `batt` en `case/medidas.scad`.
    El rebaje del interruptor supone un SS12D00 con cuerpo de 4.7 mm y palanca de 3 mm (`sw_body_h`,
    `sw_lever_h`); con palanca de 4–5 mm es más cómodo. Comprueba con un polímetro que el módulo da 5 V
    antes de conectarlo a J2.
