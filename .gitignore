@@ -1,0 +1,4 @@
+tools/sim/out/
+*.kicad_prl
+*-bak
+fp-info-cache
